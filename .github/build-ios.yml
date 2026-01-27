@@ -1,7 +1,9 @@
 name: Add memrise
 
 on:
-  workflow_dispatch: # Cho phép bấm nút chạy thủ công
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
 
 jobs:
   build-ios:
