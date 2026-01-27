@@ -1,4 +1,4 @@
-name: Add Mem 
+name: Add Mem
 
 on:
   push:
@@ -9,13 +9,14 @@ jobs:
   build-ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v3
+      # Cập nhật checkout lên v4
+      - uses: actions/checkout@v4
 
-      # SỬA LẠI PHẦN NÀY NẾU BẠN DÙNG WEB/REACT NATIVE
-      # Đây là cấu hình mặc định cho FLUTTER
+      # Cài đặt Flutter (Nếu bạn không dùng Flutter, hãy báo mình để đổi đoạn này)
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
 
@@ -25,7 +26,9 @@ jobs:
           mv build/ios/iphoneos/Runner.app Payload
           zip -r app.ipa Payload
 
-      - uses: actions/upload-artifact@v3
+      # QUAN TRỌNG: Đã cập nhật lên v4 để sửa lỗi của bạn
+      - uses: actions/upload-artifact@v4
         with:
           name: app-release-ipa
           path: app.ipa
+          compression-level: 0 # Tùy chọn: giúp upload nhanh hơn một chút
