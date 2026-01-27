@@ -1,0 +1,34 @@
+name: Add memrise
+
+on:
+  workflow_dispatch: # Cho phép bấm nút chạy thủ công
+
+jobs:
+  build-ios:
+    runs-on: macos-latest # Mượn máy Mac mới nhất của GitHub
+    steps:
+      - uses: actions/checkout@v3
+
+      # 1. Cài đặt môi trường Flutter
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      # 2. Tải các thư viện cần thiết
+      - run: flutter pub get
+
+      # 3. Build file .app (chế độ release, không cần chứng chỉ)
+      - run: flutter build ios --release --no-codesign
+
+      # 4. Đóng gói thành .ipa (Mẹo: tạo thư mục Payload và nén lại)
+      - name: Create IPA
+        run: |
+          mkdir Payload
+          mv build/ios/iphoneos/Runner.app Payload
+          zip -r app.ipa Payload
+
+      # 5. Đẩy file .ipa ra ngoài để bạn tải về
+      - uses: actions/upload-artifact@v3
+        with:
+          name: app-release-ipa
+          path: app.ipa
