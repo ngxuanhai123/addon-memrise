@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Memrise Config</title>
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        /* Ghi đè một chút style cho body popup */
+        body {
+            width: 320px;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f8f9fa;
+            color: #2d3436;
+        }
+        h2 { margin: 0 0 15px 0; font-size: 18px; color: #2d3436; }
+        .input-group { margin-bottom: 15px; }
+        label.field-label { display: block; margin-bottom: 5px; font-weight: 500; font-size: 12px; color: #636e72; }
+        input[type="text"] {
+            width: 100%; padding: 10px; border: 1px solid #dfe6e9; border-radius: 8px; box-sizing: border-box; outline: none;
+        }
+        input[type="text"]:focus { border-color: #0984e3; }
+        button {
+            width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600;
+            display: flex; align-items: center; justify-content: center; gap: 8px; transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        #saveBtn { background-color: #0984e3; color: white; margin-bottom: 20px; }
+        #pickBtn { background-color: #00b894; color: white; }
+        .divider { height: 1px; background: #dfe6e9; margin: 15px 0; }
+        .hint { font-size: 11px; color: #b2bec3; text-align: center; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <h2>⚙️ Cài đặt Helper</h2>
+    
+    <div class="status-container">
+        <span class="status-label">Trạng thái hoạt động:</span>
+        <label class="switch">
+            <input type="checkbox" id="activeToggle">
+            <span class="slider"></span>
+        </label>
+    </div>
+
+    <div class="divider"></div>
+    
+    <div class="input-group">
+        <label class="field-label" for="url">Cloudflare Worker URL</label>
+        <input id="url" type="text" placeholder="https://...">
+    </div>
+    <button id="saveBtn">💾 Lưu Cấu Hình</button>
+
+    <div class="divider"></div>
+
+    <button id="pickBtn">🎯 Chỉ điểm phần tử</button>
+    <p class="hint">Bật extension trước khi dùng tính năng này.</p>
+    
+    <script src="popup.js"></script>
+</body>
+</html>
