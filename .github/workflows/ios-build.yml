@@ -1,34 +1,57 @@
-name: Add Mem
+name: add mem
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
   build-ios:
     runs-on: macos-latest
     steps:
-      # Cập nhật checkout lên v4
       - uses: actions/checkout@v4
 
-      # Cài đặt Flutter (Nếu bạn không dùng Flutter, hãy báo mình để đổi đoạn này)
+      # 1. Cài đặt Flutter
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-
+          flutter-version: '3.19.0'
+      
+      # 2. Lấy thư viện về
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
 
+      # 3. THUỐC ĐẶC TRỊ LỖI 65: Sửa file cấu hình Xcode tự động
+      - name: Fix Signing & Version Issues
+        run: |
+          # Tắt bắt buộc ký (Code Signing)
+          sed -i '' 's/CODE_SIGNING_ALLOWED = YES/CODE_SIGNING_ALLOWED = NO/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/CODE_SIGNING_REQUIRED = YES/CODE_SIGNING_REQUIRED = NO/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/DevelopmentTeam = .*/DevelopmentTeam = "";/g' ios/Runner.xcodeproj/project.pbxproj
+          
+          # Nâng cấp Project lên iOS 13.0 (để khớp với Podfile)
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]*/IPHONEOS_DEPLOYMENT_TARGET = 13.0/g' ios/Runner.xcodeproj/project.pbxproj
+
+      # 4. Cài đặt Pods (Thư viện iOS)
+      - name: Install Pods
+        run: |
+          cd ios
+          rm -rf Pods
+          rm -f Podfile.lock
+          pod install --repo-update
+          cd ..
+
+      # 5. Build (Thêm verbose để nếu lỗi thì hiện rõ hơn)
+      - run: flutter build ios --release --no-codesign --verbose
+
+      # 6. Đóng gói
       - name: Create IPA
         run: |
           mkdir Payload
           mv build/ios/iphoneos/Runner.app Payload
-          zip -r app.ipa Payload
+          zip -r memrise_helper.ipa Payload
 
-      # QUAN TRỌNG: Đã cập nhật lên v4 để sửa lỗi của bạn
+      # 7. Upload
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release-ipa
-          path: app.ipa
-          compression-level: 0 # Tùy chọn: giúp upload nhanh hơn một chút
+          name: memrise-app-ipa
+          path: memrise_helper.ipa
