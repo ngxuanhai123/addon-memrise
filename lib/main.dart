@@ -53,12 +53,12 @@ class _MemriseAppState extends State<MemriseApp> {
       String polyfill = await rootBundle.loadString('assets/polyfill.js');
       String contentJs = await rootBundle.loadString('assets/content.js');
 
-      // 2. Inject CSS
-      // Gom CSS thành 1 dòng string JS để inject
+      // 2. Inject CSS safely using JSON string literal
+      String cssJson = jsonEncode(css);
       String cssInjection = """
         var style = document.createElement('style');
         style.type = 'text/css';
-        style.innerHTML = `${css.replaceAll('`', '\\`')}`; 
+        style.textContent = $cssJson;
         document.head.appendChild(style);
       """;
       await _controller.runJavaScript(cssInjection);
@@ -84,22 +84,18 @@ class _MemriseAppState extends State<MemriseApp> {
     _controller.runJavaScript("window.dispatchFlutterMessage($jsonMsg);");
   }
 
-  // Đồng bộ URL worker và trạng thái Active xuống LocalStorage giả lập
+  // Đồng bộ URL worker và trạng thái Active xuống LocalStorage giả lập (an toàn bằng jsonEncode)
   void _syncStateToJS() {
-    // Save URL to mock storage
-    if (_urlController.text.isNotEmpty) {
-      String script = """
-        window.chrome.storage.sync.set({ workerUrl: '${_urlController.text}' });
-        window.chrome.storage.local.set({ isActive: $_isActive });
-      """;
-      _controller.runJavaScript(script);
-    }
-    
-    // Gửi sự kiện toggle
+    final trimmedUrl = _urlController.text.trim();
+    final encodedActive = jsonEncode(_isActive);
+    _controller.runJavaScript("window.chrome.storage.local.set({ isActive: $encodedActive });");
     _sendMessageToJS({"action": "toggleActive", "state": _isActive});
-    
-    if (_urlController.text.isNotEmpty) {
-       _sendMessageToJS({"action": "updateUrl", "url": _urlController.text});
+
+    final uri = Uri.tryParse(trimmedUrl);
+    if (trimmedUrl.isNotEmpty && uri != null && uri.scheme == 'https' && uri.host.isNotEmpty) {
+      final encodedUrl = jsonEncode(trimmedUrl);
+      _controller.runJavaScript("window.chrome.storage.sync.set({ workerUrl: $encodedUrl });");
+      _sendMessageToJS({"action": "updateUrl", "url": trimmedUrl});
     }
   }
 

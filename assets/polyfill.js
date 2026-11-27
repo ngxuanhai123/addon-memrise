@@ -1,53 +1,62 @@
-// --- CHROME EXTENSION API POLYFILL FOR WEBVIEW ---
+// --- CHROME EXTENSION API POLYFILL FOR WEBVIEW (Hardened) ---
 if (!window.chrome) {
     window.chrome = {};
 }
 
-// 1. Giả lập Storage (Lưu vào localStorage của trình duyệt trên điện thoại)
+function safeJsonParse(raw) {
+    if (!raw) return undefined;
+    try {
+        return JSON.parse(raw);
+    } catch (_) {
+        return undefined;
+    }
+}
+
+function readMockStorage(prefix, keys) {
+    const result = {};
+    if (Array.isArray(keys)) {
+        keys.forEach(k => {
+            const parsed = safeJsonParse(localStorage.getItem(prefix + k));
+            if (parsed !== undefined) result[k] = parsed;
+        });
+    } else if (typeof keys === 'string') {
+        const parsed = safeJsonParse(localStorage.getItem(prefix + keys));
+        if (parsed !== undefined) result[keys] = parsed;
+    }
+    return result;
+}
+
 window.chrome.storage = {
     sync: {
         get: function(keys, callback) {
-            let result = {};
-            if (Array.isArray(keys)) {
-                keys.forEach(k => {
-                    const val = localStorage.getItem('ext_sync_' + k);
-                    if (val) result[k] = JSON.parse(val);
-                });
-            } else if (typeof keys === 'string') { // Single key (ít dùng trong code cũ nhưng cover luôn)
-                 const val = localStorage.getItem('ext_sync_' + keys);
-                 if (val) result[keys] = JSON.parse(val);
-            }
-            // Code bạn dùng callback(data)
+            const result = readMockStorage('ext_sync_', keys);
             if (callback) callback(result);
         },
         set: function(items, callback) {
-            for (let key in items) {
-                localStorage.setItem('ext_sync_' + key, JSON.stringify(items[key]));
+            for (const key in items) {
+                if (Object.prototype.hasOwnProperty.call(items, key)) {
+                    localStorage.setItem('ext_sync_' + key, JSON.stringify(items[key]));
+                }
             }
             if (callback) callback();
         }
     },
     local: {
         get: function(keys, callback) {
-            let result = {};
-            if (Array.isArray(keys)) {
-                keys.forEach(k => {
-                    const val = localStorage.getItem('ext_local_' + k);
-                    if (val) result[k] = JSON.parse(val);
-                });
-            }
+            const result = readMockStorage('ext_local_', keys);
             if (callback) callback(result);
         },
         set: function(items, callback) {
-            for (let key in items) {
-                localStorage.setItem('ext_local_' + key, JSON.stringify(items[key]));
+            for (const key in items) {
+                if (Object.prototype.hasOwnProperty.call(items, key)) {
+                    localStorage.setItem('ext_local_' + key, JSON.stringify(items[key]));
+                }
             }
             if (callback) callback();
         }
     }
 };
 
-// 2. Giả lập Runtime Messaging (Để nhận lệnh từ giao diện Flutter)
 window._messageListeners = [];
 window.chrome.runtime = {
     onMessage: {
@@ -60,11 +69,8 @@ window.chrome.runtime = {
     }
 };
 
-// Hàm này để Flutter gọi vào
 window.dispatchFlutterMessage = function(msg) {
-    console.log("Flutter sent message:", msg);
     window._messageListeners.forEach(cb => {
-        // cb(msg, sender, sendResponse)
         cb(msg, {}, () => {});
     });
 };

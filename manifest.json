@@ -4,15 +4,15 @@
   "version": "3.2",
   "description": "Hỗ trợ dịch",
   "permissions": ["storage", "activeTab"],
-  "host_permissions": ["https://*.memrise.com/*"],
+  "host_permissions": ["https://*.memrise.com/*", "https://*.workers.dev/*"],
   "action": {
     "default_popup": "popup.html"
   },
   "content_scripts": [
     {
       "matches": ["https://*.memrise.com/*"],
-      "js": ["content.js"],
-      "css": ["styles.css"]
+      "js": ["assets/content.js"],
+      "css": ["assets/styles.css"]
     }
   ]
 }

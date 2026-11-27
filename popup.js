@@ -17,10 +17,22 @@ document.getElementById('activeToggle').addEventListener('change', (e) => {
     });
 });
 
+function isValidHttpsUrl(rawUrl) {
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === 'https:';
+    } catch (_) {
+        return false;
+    }
+}
+
 // Lưu URL
 document.getElementById('saveBtn').addEventListener('click', () => {
     const url = document.getElementById('url').value.trim();
-    if (!url) { alert("Vui lòng nhập URL!"); return; }
+    if (!url || !isValidHttpsUrl(url)) {
+        alert("Vui lòng nhập URL HTTPS hợp lệ (ví dụ: https://...)!");
+        return;
+    }
     
     chrome.storage.sync.set({ workerUrl: url }, () => {
         const btn = document.getElementById('saveBtn');

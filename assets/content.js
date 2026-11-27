@@ -6,7 +6,44 @@ let workerUrl = "";
 let lastTranslatedKey = "";
 let isExtensionActive = true;
 let tempElementSelector = null; 
-let currentUrlPath = window.location.pathname; 
+let currentUrlPath = window.location.pathname;
+let translateRequestSeq = 0;
+
+function isValidHttpsUrl(rawUrl) {
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === 'https:';
+    } catch (_) {
+        return false;
+    }
+}
+
+function escapeHtmlSafe(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function sanitizeOverlayHtml(raw) {
+    const doc = new DOMParser().parseFromString(String(raw || '').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>'), 'text/html');
+    const out = [];
+    const allowTags = new Set(['b', 'strong', 'br', 'small', 'i', 'em']);
+    const cleanNode = (node) => {
+        if (node.nodeType === 3) return escapeHtmlSafe(node.textContent);
+        if (node.nodeType !== 1) return '';
+        const tag = node.tagName.toLowerCase();
+        const inner = Array.from(node.childNodes).map(cleanNode).join('');
+        if (tag === 'script' || tag === 'style' || tag === 'iframe' || tag === 'svg') return '';
+        if (tag === 'br') return '<br>';
+        if (allowTags.has(tag)) return `<${tag}>${inner}</${tag}>`;
+        return inner;
+    };
+    Array.from(doc.body.childNodes).forEach(n => out.push(cleanNode(n)));
+    return out.join('');
+}
 
 // Lưu trữ kích thước/vị trí cửa sổ để khôi phục chính xác
 let cachedWinPos = { left: '30px', top: '30px', width: '320px', height: 'auto' };
@@ -66,7 +103,13 @@ async function findBestElement(selector, maxRetries = 5, interval = 200) {
     let retries = 0;
     return new Promise((resolve) => {
         const check = () => {
-            const allElements = document.querySelectorAll(selector);
+            let allElements;
+            try {
+                allElements = document.querySelectorAll(selector);
+            } catch (_) {
+                resolve(null);
+                return;
+            }
             if (allElements.length === 0) {
                 if (retries < maxRetries) {
                     retries++;
@@ -177,11 +220,12 @@ document.addEventListener('click', (e) => {
 
 // === THUẬT TOÁN TẠO SELECTOR THÔNG MINH ===
 function generateSmartSelector(el) {
+    const esc = (s) => (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&');
     if (el.getAttribute('data-testid')) {
-        return `[data-testid="${el.getAttribute('data-testid')}"]`;
+        return `[data-testid="${esc(el.getAttribute('data-testid'))}"]`;
     }
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
-        if (el.getAttribute('placeholder')) return `${el.tagName}[placeholder="${el.getAttribute('placeholder')}"]`;
+        if (el.getAttribute('placeholder')) return `${el.tagName}[placeholder="${esc(el.getAttribute('placeholder'))}"]`;
     }
     let validClass = "";
     if (el.className && typeof el.className === 'string') {
@@ -192,19 +236,19 @@ function generateSmartSelector(el) {
             if (['active', 'selected', 'hover', 'focus', 'ng-binding', 'ng-scope'].some(bad => c.includes(bad))) return false;
             return true;
         });
-        if (classes.length > 0) validClass = "." + classes.join('.');
+        if (classes.length > 0) validClass = "." + classes.map(esc).join('.');
     }
     if (validClass) return `${el.tagName.toLowerCase()}${validClass}`;
 
     if (el.parentElement) {
         const parent = el.parentElement;
         if (parent.getAttribute('data-testid')) {
-            return `[data-testid="${parent.getAttribute('data-testid')}"] > ${el.tagName.toLowerCase()}`;
+            return `[data-testid="${esc(parent.getAttribute('data-testid'))}"] > ${el.tagName.toLowerCase()}`;
         }
         if (parent.className && typeof parent.className === 'string' && !/\d/.test(parent.className)) {
              const parentClass = parent.className.split(' ')[0];
              if (parentClass && parentClass.length > 3) {
-                 return `.${parentClass} > ${el.tagName.toLowerCase()}`;
+                 return `.${esc(parentClass)} > ${el.tagName.toLowerCase()}`;
              }
         }
     }
@@ -224,11 +268,12 @@ function showPickerMenu(x, y) {
     menu.style.left = posX + 'px';
 
     menu.innerHTML = `
-        <div style="margin-bottom:5px; color:#bdc3c7; font-size:11px;">Selector: ${tempElementSelector.substring(0,20)}...</div>
+        <div id="picker-selector-label" style="margin-bottom:5px; color:#bdc3c7; font-size:11px;"></div>
         <button id="btn-pick-single" class="memrise-picker-btn">✅ Lưu (Chế độ này)</button>
         <button id="btn-pick-pair" class="memrise-picker-btn secondary">🔗 Chọn thêm câu phụ</button>
         <button id="btn-pick-cancel" class="memrise-picker-btn secondary" style="background:#d63031">❌ Hủy</button>
     `;
+    menu.querySelector('#picker-selector-label').textContent = `Selector: ${String(tempElementSelector || '').substring(0, 20)}...`;
 
     document.body.appendChild(menu);
 
@@ -282,8 +327,13 @@ function highlightElement(el, color) {
 }
 
 // --- 5. LOGIC DỊCH ---
-const observer = new MutationObserver(() => {
-    if (!isExtensionActive) return;
+const observer = new MutationObserver((mutations) => {
+    if (!isExtensionActive || isPickingMode) return;
+    const onlyOwnUi = mutations.every(m => {
+        const t = m.target;
+        return t && t.closest && (t.closest('#memrise-helper-overlay') || t.closest('#memrise-picker-menu'));
+    });
+    if (onlyOwnUi) return;
     if (window.location.pathname !== currentUrlPath) {
         currentUrlPath = window.location.pathname;
         lastTranslatedKey = "";
@@ -292,7 +342,7 @@ const observer = new MutationObserver(() => {
     window.translateTimer = setTimeout(tryTranslate, 400); 
 });
 
-observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
+observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 
 window.addEventListener('load', () => {
     lastTranslatedKey = "";
@@ -300,7 +350,7 @@ window.addEventListener('load', () => {
 });
 
 async function tryTranslate() {
-    if (!workerUrl || !isExtensionActive || isPickingMode) return;
+    if (!workerUrl || !isValidHttpsUrl(workerUrl) || !isExtensionActive || isPickingMode) return;
 
     const contextKey = getCurrentContextKey();
     const configs = savedConfigs[contextKey];
@@ -356,6 +406,7 @@ async function tryTranslate() {
     const currentKey = contextKey + "|" + matchedConfig.s1 + "|" + text1 + "|" + text2;
     if (lastTranslatedKey === currentKey) return;
 
+    const reqSeq = ++translateRequestSeq;
     updateOverlayContent(`<span class="memrise-helper-loading">Đang dịch...</span>`);
 
     try {
@@ -367,16 +418,15 @@ async function tryTranslate() {
         
         if (!res.ok) throw new Error("Lỗi API");
         const data = await res.json();
+        if (reqSeq !== translateRequestSeq) return;
         
-        let rawResult = data.result || "";
-        rawResult = rawResult.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-        
-        let lines = rawResult.split(/\n|<br>/).filter(line => line.trim() !== '');
+        const safeFormatted = sanitizeOverlayHtml(data.result || "");
+        let lines = safeFormatted.split(/\n|<br\s*\/?>/i).filter(line => line.trim() !== '');
         let mainMeaning = lines.length > 0 ? lines[0].replace(/^(-|•)?\s*(<b>.*?<\/b>:?)?\s*/i, '').trim() : "...";
         let details = lines.length > 1 ? lines.slice(1).join('<br>') : "";
 
         const finalHtml = `
-            <div class="overlay-main-meaning">${mainMeaning}</div>
+            <div class="overlay-main-meaning">${mainMeaning || escapeHtmlSafe(text1)}</div>
             ${details ? `<div class="overlay-sub-detail">${details}</div>` : ''}
         `;
 
@@ -385,7 +435,9 @@ async function tryTranslate() {
         
     } catch (e) {
         console.error(e);
-        updateOverlayContent(`<span style="color:red; font-size:11px">Lỗi: ${e.message}</span>`);
+        if (reqSeq === translateRequestSeq) {
+            updateOverlayContent(`<span style="color:red; font-size:11px">Lỗi: ${escapeHtmlSafe(e.message)}</span>`);
+        }
     }
 }
 
@@ -424,8 +476,10 @@ function makeDraggable(element) {
     document.addEventListener('mousemove', (e) => {
         if (!isDragging) return;
         e.preventDefault();
-        element.style.left = `${e.clientX - offsetX}px`;
-        element.style.top = `${e.clientY - offsetY}px`;
+        const left = Math.max(8, Math.min(window.innerWidth - element.offsetWidth - 8, e.clientX - offsetX));
+        const top = Math.max(8, Math.min(window.innerHeight - element.offsetHeight - 8, e.clientY - offsetY));
+        element.style.left = `${left}px`;
+        element.style.top = `${top}px`;
     });
     document.addEventListener('mouseup', () => {
         if (isDragging) { isDragging = false; element.style.cursor = 'default'; saveWindowPosition(); }
