@@ -17,6 +17,12 @@ class MemriseApp extends StatefulWidget {
 class _MemriseAppState extends State<MemriseApp> {
   late final WebViewController _controller;
   bool _isLoading = true;
+  String _currentUrl = 'https://www.memrise.com/dashboard';
+
+  bool _isMemriseHost(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host == 'memrise.com' || host.endsWith('.memrise.com');
+  }
 
   // Trạng thái Popup (Settings)
   final TextEditingController _urlController = TextEditingController();
@@ -33,12 +39,16 @@ class _MemriseAppState extends State<MemriseApp> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (String url) {
-            setState(() => _isLoading = true);
+            _currentUrl = url;
+            if (mounted) setState(() => _isLoading = true);
           },
           onPageFinished: (String url) async {
-            // Khi trang load xong, bơm code vào theo thứ tự
-            await _injectScripts();
-            setState(() => _isLoading = false);
+            _currentUrl = url;
+            // SEC-13: Chỉ bơm polyfill/content script trên đúng tên miền memrise.com (không bơm vào trang OAuth bên thứ ba)
+            if (_isMemriseHost(url)) {
+              await _injectScripts();
+            }
+            if (mounted) setState(() => _isLoading = false);
           },
         ),
       )
@@ -78,14 +88,16 @@ class _MemriseAppState extends State<MemriseApp> {
     }
   }
 
-  // Gửi lệnh xuống JS (Thay thế chrome.runtime.sendMessage)
+  // Gửi lệnh xuống JS (chỉ thực thi khi đang ở trên memrise.com)
   void _sendMessageToJS(Map<String, dynamic> message) {
+    if (!_isMemriseHost(_currentUrl)) return;
     String jsonMsg = jsonEncode(message);
     _controller.runJavaScript("window.dispatchFlutterMessage($jsonMsg);");
   }
 
-  // Đồng bộ URL worker và trạng thái Active xuống LocalStorage giả lập (an toàn bằng jsonEncode)
+  // Đồng bộ URL worker và trạng thái Active xuống LocalStorage giả lập (chỉ trên memrise.com)
   void _syncStateToJS() {
+    if (!_isMemriseHost(_currentUrl)) return;
     final trimmedUrl = _urlController.text.trim();
     final encodedActive = jsonEncode(_isActive);
     _controller.runJavaScript("window.chrome.storage.local.set({ isActive: $encodedActive });");

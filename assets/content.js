@@ -412,7 +412,10 @@ async function tryTranslate() {
     try {
         const res = await fetch(workerUrl, {
             method: 'POST',
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Client': 'laterano-addon'
+            },
             body: JSON.stringify({ indoText: text1, engText: text2 }) 
         });
         

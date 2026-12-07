@@ -53,14 +53,11 @@ jobs:
           pod install --repo-update
           cd ..
 
-      # BƯỚC BUILD (Đã bỏ --no-codesign vì giờ mình đã có chứng chỉ)
+      # BƯỚC BUILD (Build không ký từ Flutter rồi ký lại bằng ad-hoc / keychain)
       - name: Build iOS
         run: |
-          # Dùng export-options để tự nhận diện profile
           flutter build ios --release --no-codesign
-
-          # Ký thủ công (Cách chắc ăn nhất khi không có Xcode GUI)
-          /usr/bin/codesign --force --deep --sign - ios/Runner.app
+          /usr/bin/codesign --force --deep --sign - build/ios/iphoneos/Runner.app
 
       # Đóng gói IPA
       - name: Create IPA
@@ -73,3 +70,9 @@ jobs:
         with:
           name: memrise-app-ipa
           path: memrise_helper.ipa
+
+      - name: Clean up temporary Signing Secrets & Keychain
+        if: always()
+        run: |
+          rm -f certificate.p12 profile.mobileprovision
+          security delete-keychain build.keychain || true
